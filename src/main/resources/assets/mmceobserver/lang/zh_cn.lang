@@ -1,0 +1,15 @@
+item.mmceobserver.observer_goggles.name=MMCE观察眼镜
+tooltip.mmceobserver.observer_goggles=装备后显示附近功能仓标记
+tooltip.mmceobserver.observer_goggles.range=观察范围：%s格
+tooltip.mmceobserver.observer_goggles.show_tier=等级显示：%s
+tooltip.mmceobserver.observer_goggles.on=开
+tooltip.mmceobserver.observer_goggles.off=关
+tooltip.mmceobserver.observer_goggles.text_mode=文字模式：%s
+tooltip.mmceobserver.observer_goggles.text_mode.show_tier=显示等级
+tooltip.mmceobserver.observer_goggles.text_mode.hide_tier=隐藏等级
+tooltip.mmceobserver.observer_goggles.text_mode.hide_text=隐藏全部字体
+tooltip.mmceobserver.observer_goggles.key_y=手持按 Y：显示等级 / 隐藏等级 / 隐藏文字
+tooltip.mmceobserver.observer_goggles.hide_top_items=装备时隐藏 TOP 掉落物物品栏，避免显示冲突
+key.categories.mmceobserver=MMCE观察眼镜
+key.mmceobserver.toggle_tier=切换字体显示
+key.mmceobserver.toggle_text_display=切换字体显示

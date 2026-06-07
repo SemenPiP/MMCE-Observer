@@ -1,0 +1,20 @@
+.gradle/
+build/
+run/
+out/
+*.class
+
+# Local IDE files
+.idea/
+*.iml
+.classpath
+.project
+.settings/
+
+# Local dependency jars and generated artifacts
+libs/
+*.log
+
+# OS files
+Thumbs.db
+desktop.ini

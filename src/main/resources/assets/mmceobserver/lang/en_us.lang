@@ -1,0 +1,15 @@
+item.mmceobserver.observer_goggles.name=MMCE Observer Goggles
+tooltip.mmceobserver.observer_goggles=Equip to show nearby functional hatch markers
+tooltip.mmceobserver.observer_goggles.range=Observer range: %s blocks
+tooltip.mmceobserver.observer_goggles.show_tier=Tier labels: %s
+tooltip.mmceobserver.observer_goggles.on=On
+tooltip.mmceobserver.observer_goggles.off=Off
+tooltip.mmceobserver.observer_goggles.text_mode=Text mode: %s
+tooltip.mmceobserver.observer_goggles.text_mode.show_tier=Show tiers
+tooltip.mmceobserver.observer_goggles.text_mode.hide_tier=Hide tiers
+tooltip.mmceobserver.observer_goggles.text_mode.hide_text=Hide all text
+tooltip.mmceobserver.observer_goggles.key_y=Hold and press Y: show tiers / hide tiers / hide text
+tooltip.mmceobserver.observer_goggles.hide_top_items=Hides TOP dropped-item HUD while equipped to avoid display conflicts
+key.categories.mmceobserver=MMCE Observer Goggles
+key.mmceobserver.toggle_tier=Toggle text display
+key.mmceobserver.toggle_text_display=Toggle text display

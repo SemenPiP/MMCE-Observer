@@ -1,0 +1,16 @@
+[
+  {
+    "modid": "mmceobserver",
+    "name": "MMCE Observer",
+    "description": "Adds observer goggles that reveal MMCE functional hatches in-world.",
+    "version": "${version}",
+    "mcversion": "${mcversion}",
+    "url": "",
+    "updateUrl": "",
+    "authorList": ["Seeds"],
+    "credits": "",
+    "logoFile": "",
+    "screenshots": [],
+    "dependencies": ["required-after:modularmachinery"]
+  }
+]
