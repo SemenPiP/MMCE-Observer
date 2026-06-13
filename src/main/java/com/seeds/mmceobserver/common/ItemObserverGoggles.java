@@ -26,11 +26,18 @@ public class ItemObserverGoggles extends Item {
     private static final String RANGE_TAG = "Range";
     private static final String SHOW_TIER_TAG = "ShowTier";
     private static final String TEXT_MODE_TAG = "TextMode";
+    private static final String CONTROLLER_PANEL_TAG = "ControllerPanel";
+    private static final String CONTROLLER_PANEL_RANGE_TAG = "ControllerPanelRange";
+    private static final String CONTROLLER_PANEL_LIMIT_TAG = "ControllerPanelLimit";
     public static final int TEXT_MODE_SHOW_TIER = 0;
     public static final int TEXT_MODE_HIDE_TIER = 1;
     public static final int TEXT_MODE_HIDE_TEXT = 2;
     private static final int DEFAULT_RANGE = 16;
+    private static final int DEFAULT_CONTROLLER_PANEL_RANGE = 16;
+    private static final int DEFAULT_CONTROLLER_PANEL_LIMIT = 0;
     private static final int[] RANGES = {16, 24, 32, 40, 48};
+    private static final int[] CONTROLLER_PANEL_RANGES = {4, 8, 12, 16, 24};
+    private static final int[] CONTROLLER_PANEL_LIMITS = {1, 2, 4, 6, 8, 10, 12, 16, 20, 30, 0};
 
     public ItemObserverGoggles() {
         setRegistryName(MMCEObserver.MODID, "observer_goggles");
@@ -53,9 +60,9 @@ public class ItemObserverGoggles extends Item {
     @Override
     public ActionResult<ItemStack> onItemRightClick(World worldIn, EntityPlayer playerIn, EnumHand handIn) {
         ItemStack held = playerIn.getHeldItem(handIn);
-        if (playerIn.isSneaking()) {
-            if (!worldIn.isRemote) {
-                notifyRange(playerIn, cycleRange(held));
+        if (handIn == EnumHand.MAIN_HAND && playerIn.isSneaking()) {
+            if (worldIn.isRemote) {
+                MMCEObserver.proxy.openGogglesSettings(playerIn);
             }
             return new ActionResult<>(EnumActionResult.SUCCESS, held);
         }
@@ -78,6 +85,10 @@ public class ItemObserverGoggles extends Item {
             return DEFAULT_RANGE;
         }
         return normalizeRange(stack.getTagCompound().getInteger(RANGE_TAG));
+    }
+
+    public static int[] getAllowedRanges() {
+        return RANGES.clone();
     }
 
     public static int cycleRange(ItemStack stack) {
@@ -132,6 +143,78 @@ public class ItemObserverGoggles extends Item {
         return true;
     }
 
+    public static boolean shouldShowControllerPanel(ItemStack stack) {
+        if (stack.isEmpty() || stack.getItem() != MMCEObserver.OBSERVER_GOGGLES || !stack.hasTagCompound()) {
+            return true;
+        }
+        NBTTagCompound tag = stack.getTagCompound();
+        return !tag.hasKey(CONTROLLER_PANEL_TAG) || tag.getBoolean(CONTROLLER_PANEL_TAG);
+    }
+
+    public static boolean toggleControllerPanel(ItemStack stack) {
+        boolean enabled = !shouldShowControllerPanel(stack);
+        setControllerPanel(stack, enabled);
+        return enabled;
+    }
+
+    public static boolean toggleHeldControllerPanel(EntityPlayer player) {
+        ItemStack held = player.getHeldItemMainhand();
+        if (held.isEmpty() || held.getItem() != MMCEObserver.OBSERVER_GOGGLES) {
+            return false;
+        }
+        notifyControllerPanel(player, toggleControllerPanel(held));
+        return true;
+    }
+
+    public static int getControllerPanelRange(ItemStack stack) {
+        if (stack.isEmpty() || stack.getItem() != MMCEObserver.OBSERVER_GOGGLES || !stack.hasTagCompound()) {
+            return DEFAULT_CONTROLLER_PANEL_RANGE;
+        }
+        return normalizeControllerPanelRange(stack.getTagCompound().getInteger(CONTROLLER_PANEL_RANGE_TAG));
+    }
+
+    public static int[] getAllowedControllerPanelRanges() {
+        return CONTROLLER_PANEL_RANGES.clone();
+    }
+
+    public static int getControllerPanelLimit(ItemStack stack) {
+        if (stack.isEmpty() || stack.getItem() != MMCEObserver.OBSERVER_GOGGLES || !stack.hasTagCompound()) {
+            return DEFAULT_CONTROLLER_PANEL_LIMIT;
+        }
+        return normalizeControllerPanelLimit(stack.getTagCompound().getInteger(CONTROLLER_PANEL_LIMIT_TAG));
+    }
+
+    public static int[] getAllowedControllerPanelLimits() {
+        return CONTROLLER_PANEL_LIMITS.clone();
+    }
+
+    public static int cycleControllerPanelRange(ItemStack stack) {
+        int next = nextControllerPanelRange(getControllerPanelRange(stack));
+        setControllerPanelRange(stack, next);
+        return next;
+    }
+
+    public static boolean cycleHeldControllerPanelRange(EntityPlayer player) {
+        ItemStack held = player.getHeldItemMainhand();
+        if (held.isEmpty() || held.getItem() != MMCEObserver.OBSERVER_GOGGLES) {
+            return false;
+        }
+        notifyControllerPanelRange(player, cycleControllerPanelRange(held));
+        return true;
+    }
+
+    public static boolean applySettings(ItemStack stack, int range, int textMode, boolean controllerPanel, int controllerPanelRange, int controllerPanelLimit) {
+        if (stack.isEmpty() || stack.getItem() != MMCEObserver.OBSERVER_GOGGLES) {
+            return false;
+        }
+        setRange(stack, range);
+        setTextMode(stack, textMode);
+        setControllerPanel(stack, controllerPanel);
+        setControllerPanelRange(stack, controllerPanelRange);
+        setControllerPanelLimit(stack, controllerPanelLimit);
+        return true;
+    }
+
     private static void setRange(ItemStack stack, int range) {
         NBTTagCompound tag = stack.getTagCompound();
         if (tag == null) {
@@ -157,6 +240,33 @@ public class ItemObserverGoggles extends Item {
             }
         }
         return DEFAULT_RANGE;
+    }
+
+    private static int nextControllerPanelRange(int current) {
+        for (int i = 0; i < CONTROLLER_PANEL_RANGES.length; i++) {
+            if (CONTROLLER_PANEL_RANGES[i] == current) {
+                return CONTROLLER_PANEL_RANGES[(i + 1) % CONTROLLER_PANEL_RANGES.length];
+            }
+        }
+        return CONTROLLER_PANEL_RANGES[0];
+    }
+
+    private static int normalizeControllerPanelRange(int range) {
+        for (int allowed : CONTROLLER_PANEL_RANGES) {
+            if (allowed == range) {
+                return allowed;
+            }
+        }
+        return DEFAULT_CONTROLLER_PANEL_RANGE;
+    }
+
+    private static int normalizeControllerPanelLimit(int limit) {
+        for (int allowed : CONTROLLER_PANEL_LIMITS) {
+            if (allowed == limit) {
+                return allowed;
+            }
+        }
+        return DEFAULT_CONTROLLER_PANEL_LIMIT;
     }
 
     private static int nextTextMode(int current) {
@@ -187,12 +297,47 @@ public class ItemObserverGoggles extends Item {
         tag.setBoolean(SHOW_TIER_TAG, normalized == TEXT_MODE_SHOW_TIER);
     }
 
+    private static void setControllerPanel(ItemStack stack, boolean enabled) {
+        NBTTagCompound tag = stack.getTagCompound();
+        if (tag == null) {
+            tag = new NBTTagCompound();
+            stack.setTagCompound(tag);
+        }
+        tag.setBoolean(CONTROLLER_PANEL_TAG, enabled);
+    }
+
+    private static void setControllerPanelRange(ItemStack stack, int range) {
+        NBTTagCompound tag = stack.getTagCompound();
+        if (tag == null) {
+            tag = new NBTTagCompound();
+            stack.setTagCompound(tag);
+        }
+        tag.setInteger(CONTROLLER_PANEL_RANGE_TAG, normalizeControllerPanelRange(range));
+    }
+
+    private static void setControllerPanelLimit(ItemStack stack, int limit) {
+        NBTTagCompound tag = stack.getTagCompound();
+        if (tag == null) {
+            tag = new NBTTagCompound();
+            stack.setTagCompound(tag);
+        }
+        tag.setInteger(CONTROLLER_PANEL_LIMIT_TAG, normalizeControllerPanelLimit(limit));
+    }
+
     private static void notifyRange(EntityPlayer player, int range) {
         player.sendStatusMessage(new TextComponentString("\u89c2\u5bdf\u8303\u56f4: " + range), false);
     }
 
     private static void notifyTextMode(EntityPlayer player, int textMode) {
         player.sendStatusMessage(new TextComponentString("\u5b57\u4f53\u663e\u793a: " + getTextModeName(textMode)), false);
+    }
+
+    private static void notifyControllerPanel(EntityPlayer player, boolean enabled) {
+        player.sendStatusMessage(new TextComponentString("\u63a7\u5236\u5668\u9762\u677f: " + getControllerPanelName(enabled)), false);
+    }
+
+    private static void notifyControllerPanelRange(EntityPlayer player, int range) {
+        player.sendStatusMessage(new TextComponentString("\u63a7\u5236\u5668\u9762\u677f\u8303\u56f4: " + range), false);
     }
 
     public static String getTextModeName(int textMode) {
@@ -205,6 +350,10 @@ public class ItemObserverGoggles extends Item {
         return "\u663e\u793a\u7b49\u7ea7";
     }
 
+    public static String getControllerPanelName(boolean enabled) {
+        return enabled ? "\u5f00" : "\u5173";
+    }
+
     @Override
     public void getSubItems(CreativeTabs tab, NonNullList<ItemStack> items) {
         if (isInCreativeTab(tab)) {
@@ -215,13 +364,10 @@ public class ItemObserverGoggles extends Item {
     @SideOnly(Side.CLIENT)
     @Override
     public void addInformation(ItemStack stack, @Nullable World worldIn, List<String> tooltip, ITooltipFlag flagIn) {
-        tooltip.add(I18n.format("tooltip.mmceobserver.observer_goggles"));
-        tooltip.add(I18n.format("tooltip.mmceobserver.observer_goggles.range", getRange(stack)));
-        tooltip.add(I18n.format("tooltip.mmceobserver.observer_goggles.text_mode", I18n.format(getTextModeTranslationKey(getTextMode(stack)))));
-        tooltip.add(I18n.format("tooltip.mmceobserver.observer_goggles.key_y"));
+        tooltip.add(I18n.format("tooltip.mmceobserver.observer_goggles.open_settings"));
     }
 
-    private static String getTextModeTranslationKey(int textMode) {
+    public static String getTextModeTranslationKey(int textMode) {
         if (textMode == TEXT_MODE_HIDE_TIER) {
             return "tooltip.mmceobserver.observer_goggles.text_mode.hide_tier";
         }

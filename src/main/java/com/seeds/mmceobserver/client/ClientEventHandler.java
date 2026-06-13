@@ -2,19 +2,22 @@ package com.seeds.mmceobserver.client;
 
 import com.seeds.mmceobserver.MMCEObserver;
 import com.seeds.mmceobserver.common.ItemObserverGoggles;
-import com.seeds.mmceobserver.common.network.CycleRangeMessage;
+import com.seeds.mmceobserver.common.MMCEControllerIntrospector;
+import com.seeds.mmceobserver.common.network.ControllerPanelDataMessage;
+import com.seeds.mmceobserver.common.network.ControllerPanelRequestMessage;
 import com.seeds.mmceobserver.common.network.NetworkHandler;
-import com.seeds.mmceobserver.common.network.ToggleTierMessage;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.Gui;
 import net.minecraft.client.renderer.GlStateManager;
 import net.minecraft.client.renderer.RenderGlobal;
 import net.minecraft.client.renderer.block.model.ModelResourceLocation;
 import net.minecraft.client.renderer.entity.RenderManager;
-import net.minecraft.client.settings.KeyBinding;
+import net.minecraft.client.resources.I18n;
 import net.minecraft.entity.item.EntityItem;
 import net.minecraft.entity.player.EntityPlayer;
 import net.minecraft.inventory.EntityEquipmentSlot;
 import net.minecraft.item.ItemStack;
+import net.minecraft.tileentity.TileEntity;
 import net.minecraft.util.EnumActionResult;
 import net.minecraft.util.EnumHand;
 import net.minecraft.util.math.AxisAlignedBB;
@@ -25,39 +28,52 @@ import net.minecraftforge.client.event.RenderGameOverlayEvent;
 import net.minecraftforge.client.event.RenderWorldLastEvent;
 import net.minecraftforge.client.model.ModelLoader;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
-import net.minecraftforge.fml.client.registry.ClientRegistry;
 import net.minecraftforge.fml.common.eventhandler.EventPriority;
 import net.minecraftforge.fml.common.eventhandler.SubscribeEvent;
-import net.minecraftforge.fml.common.gameevent.InputEvent;
 import net.minecraftforge.fml.common.gameevent.TickEvent;
-import org.lwjgl.input.Keyboard;
 import org.lwjgl.opengl.GL11;
 
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
 
 public class ClientEventHandler {
     private static final int SCAN_INTERVAL_TICKS = 10;
+    private static final int PANEL_REQUEST_INTERVAL_TICKS = 20;
+    private static final int PANEL_DATA_TIMEOUT_TICKS = 60;
     private static final int TOP_ITEM_OVERLAY_HIDE_TICKS = 60;
     private static final int LABEL_LINE_SPACING = 10;
-    private static final KeyBinding TOGGLE_TIER_KEY = new KeyBinding(
-        "key.mmceobserver.toggle_text_display",
-        Keyboard.KEY_Y,
-        "key.categories.mmceobserver"
-    );
+    private static final int PANEL_LINE_SPACING = 10;
+    private static final int PANEL_MAX_TEXT_WIDTH = 170;
+    private static final int PANEL_PROGRESS_WIDTH = 150;
+    private static final int PANEL_PROGRESS_HEIGHT = 8;
+    private static final int PANEL_PADDING = 5;
+    private static final double PANEL_Y_OFFSET = 2.25D;
+    private static final float PANEL_SCALE = 0.014F;
+
+    private static ClientEventHandler instance;
 
     private final ObserverStyleConfig config;
     private final List<ObservedLabel> visibleLabels = new ArrayList<>();
+    private final Map<BlockPos, ControllerPanelData> controllerPanelData = new HashMap<>();
+    private final Set<BlockPos> controllerPanelTargets = new HashSet<>();
     private int scanTicker;
+    private int panelRequestTicker;
     private int topItemOverlayHideTicks;
     private RayTraceResult hiddenDroppedItemHit;
 
     public ClientEventHandler(File configDir) {
+        instance = this;
         this.config = new ObserverStyleConfig(configDir);
         this.config.load();
-        ClientRegistry.registerKeyBinding(TOGGLE_TIER_KEY);
     }
 
     @SubscribeEvent
@@ -79,6 +95,7 @@ public class ClientEventHandler {
         EntityPlayer player = mc.player;
         if (player == null || mc.world == null) {
             visibleLabels.clear();
+            clearControllerPanel();
             topItemOverlayHideTicks = 0;
             hiddenDroppedItemHit = null;
             return;
@@ -86,11 +103,16 @@ public class ClientEventHandler {
 
         restoreHiddenDroppedItemHit(mc);
 
-        if (isWearingGoggles(player) && isLookingAtDroppedItem(mc)) {
+        ItemStack goggles = getWornGoggles(player);
+        boolean wearingGoggles = !goggles.isEmpty();
+
+        if (wearingGoggles && isLookingAtDroppedItem(mc)) {
             topItemOverlayHideTicks = TOP_ITEM_OVERLAY_HIDE_TICKS;
         } else if (topItemOverlayHideTicks > 0) {
             topItemOverlayHideTicks--;
         }
+
+        updateControllerPanelRequest(mc, player, goggles);
 
         scanTicker--;
         if (scanTicker > 0) {
@@ -98,7 +120,7 @@ public class ClientEventHandler {
         }
         scanTicker = SCAN_INTERVAL_TICKS;
 
-        if (!isWearingGoggles(player)) {
+        if (!wearingGoggles) {
             visibleLabels.clear();
             return;
         }
@@ -108,32 +130,9 @@ public class ClientEventHandler {
 
     @SubscribeEvent
     public void onRightClickBlock(PlayerInteractEvent.RightClickBlock event) {
-        if (trySendRangeCycle(event)) {
+        if (tryOpenSettingsGui(event)) {
             event.setCanceled(true);
             event.setCancellationResult(EnumActionResult.SUCCESS);
-        }
-    }
-
-    @SubscribeEvent
-    public void onRightClickEmpty(PlayerInteractEvent.RightClickEmpty event) {
-        trySendRangeCycle(event);
-    }
-
-    @SubscribeEvent
-    public void onKeyInput(InputEvent.KeyInputEvent event) {
-        if (!TOGGLE_TIER_KEY.isPressed()) {
-            return;
-        }
-
-        Minecraft mc = Minecraft.getMinecraft();
-        EntityPlayer player = mc.player;
-        if (player == null || mc.world == null) {
-            return;
-        }
-
-        ItemStack held = player.getHeldItemMainhand();
-        if (!held.isEmpty() && held.getItem() == MMCEObserver.OBSERVER_GOGGLES) {
-            NetworkHandler.CHANNEL.sendToServer(new ToggleTierMessage());
         }
     }
 
@@ -178,12 +177,14 @@ public class ClientEventHandler {
             return;
         }
 
-        boolean wearingGoggles = isWearingGoggles(player);
+        ItemStack goggles = getWornGoggles(player);
+        boolean wearingGoggles = !goggles.isEmpty();
         if (wearingGoggles) {
             hideDroppedItemHitForTop(mc, player);
         }
 
-        if (visibleLabels.isEmpty() || !wearingGoggles) {
+        boolean shouldRenderPanel = shouldRenderControllerPanel(goggles);
+        if ((!shouldRenderPanel && visibleLabels.isEmpty()) || !wearingGoggles) {
             return;
         }
 
@@ -213,13 +214,23 @@ public class ClientEventHandler {
                 GlStateManager.depthMask(false);
             }
 
-            renderOutlines(cameraX, cameraY, cameraZ);
+            if (!visibleLabels.isEmpty()) {
+                renderOutlines(cameraX, cameraY, cameraZ);
+            }
 
-            ItemStack goggles = getWornGoggles(player);
             if (ItemObserverGoggles.shouldRenderText(goggles)) {
                 boolean showTier = ItemObserverGoggles.shouldShowTier(goggles);
                 for (ObservedLabel label : visibleLabels) {
                     renderLabel(mc, renderManager, label, cameraX, cameraY, cameraZ, showTier);
+                }
+            }
+
+            if (shouldRenderPanel) {
+                GlStateManager.enableDepth();
+                GlStateManager.depthMask(true);
+                GlStateManager.enableTexture2D();
+                for (ControllerPanelData data : controllerPanelData.values()) {
+                    renderControllerPanel(mc, renderManager, player, data, cameraX, cameraY, cameraZ, event.getPartialTicks());
                 }
             }
         } finally {
@@ -261,6 +272,134 @@ public class ClientEventHandler {
         hiddenDroppedItemHit = null;
     }
 
+    public static void acceptControllerPanelData(ControllerPanelDataMessage message) {
+        if (instance != null) {
+            BlockPos pos = message.getPos();
+            if (!message.isStructureFormed()) {
+                instance.controllerPanelData.remove(pos);
+                return;
+            }
+            if (instance.controllerPanelTargets.contains(pos)) {
+                instance.controllerPanelData.put(pos, new ControllerPanelData(message));
+            }
+        }
+    }
+
+    private void updateControllerPanelRequest(Minecraft mc, EntityPlayer player, ItemStack goggles) {
+        if (goggles.isEmpty() || !ItemObserverGoggles.shouldShowControllerPanel(goggles)) {
+            clearControllerPanel();
+            return;
+        }
+
+        ageControllerPanelData();
+
+        panelRequestTicker--;
+        if (panelRequestTicker > 0) {
+            return;
+        }
+
+        panelRequestTicker = PANEL_REQUEST_INTERVAL_TICKS;
+        Set<BlockPos> targets = findControllerPanelTargets(mc, player, goggles);
+        controllerPanelTargets.clear();
+        controllerPanelTargets.addAll(targets);
+        removeControllerPanelDataOutsideRange(player, goggles);
+        removeControllerPanelDataOutsideLimit(goggles);
+
+        for (BlockPos target : targets) {
+            NetworkHandler.CHANNEL.sendToServer(new ControllerPanelRequestMessage(target));
+        }
+    }
+
+    private void clearControllerPanel() {
+        controllerPanelData.clear();
+        controllerPanelTargets.clear();
+        panelRequestTicker = 0;
+    }
+
+    private boolean shouldRenderControllerPanel(ItemStack goggles) {
+        return !controllerPanelData.isEmpty()
+            && !goggles.isEmpty()
+            && ItemObserverGoggles.shouldShowControllerPanel(goggles);
+    }
+
+    private void removeControllerPanelDataOutsideRange(EntityPlayer player, ItemStack goggles) {
+        int range = ItemObserverGoggles.getControllerPanelRange(goggles);
+        Iterator<BlockPos> iterator = controllerPanelData.keySet().iterator();
+        while (iterator.hasNext()) {
+            if (!isWithinRange(player, iterator.next(), range)) {
+                iterator.remove();
+            }
+        }
+    }
+
+    private void removeControllerPanelDataOutsideLimit(ItemStack goggles) {
+        if (ItemObserverGoggles.getControllerPanelLimit(goggles) == 0) {
+            return;
+        }
+        Iterator<BlockPos> iterator = controllerPanelData.keySet().iterator();
+        while (iterator.hasNext()) {
+            if (!controllerPanelTargets.contains(iterator.next())) {
+                iterator.remove();
+            }
+        }
+    }
+
+    private void ageControllerPanelData() {
+        Iterator<Map.Entry<BlockPos, ControllerPanelData>> iterator = controllerPanelData.entrySet().iterator();
+        while (iterator.hasNext()) {
+            ControllerPanelData data = iterator.next().getValue();
+            data.age++;
+            if (data.age > PANEL_DATA_TIMEOUT_TICKS) {
+                iterator.remove();
+            }
+        }
+    }
+
+    private Set<BlockPos> findControllerPanelTargets(Minecraft mc, EntityPlayer player, ItemStack goggles) {
+        int range = ItemObserverGoggles.getControllerPanelRange(goggles);
+        int rangeSq = range * range;
+        BlockPos origin = player.getPosition();
+        List<ControllerPanelTarget> found = new ArrayList<>();
+
+        for (int x = origin.getX() - range; x <= origin.getX() + range; x++) {
+            for (int y = origin.getY() - range; y <= origin.getY() + range; y++) {
+                if (y < 0 || y >= mc.world.getHeight()) {
+                    continue;
+                }
+                for (int z = origin.getZ() - range; z <= origin.getZ() + range; z++) {
+                    BlockPos pos = new BlockPos(x, y, z);
+                    double distanceSq = pos.distanceSq(origin);
+                    if (distanceSq > rangeSq) {
+                        continue;
+                    }
+
+                    TileEntity tile = mc.world.getTileEntity(pos);
+                    if (MMCEControllerIntrospector.isControllerTile(tile)) {
+                        found.add(new ControllerPanelTarget(pos, distanceSq));
+                    }
+                }
+            }
+        }
+
+        found.sort(Comparator.comparingDouble(target -> target.distanceSq));
+        int limit = ItemObserverGoggles.getControllerPanelLimit(goggles);
+        int maxTargets = limit == 0 ? found.size() : Math.min(limit, found.size());
+        Set<BlockPos> targets = new LinkedHashSet<>();
+        for (int i = 0; i < maxTargets; i++) {
+            ControllerPanelTarget target = found.get(i);
+            targets.add(target.pos);
+        }
+        return targets;
+    }
+
+    private boolean isWithinRange(EntityPlayer player, BlockPos pos, int range) {
+        double x = player.posX - (pos.getX() + 0.5D);
+        double y = player.posY - (pos.getY() + 0.5D);
+        double z = player.posZ - (pos.getZ() + 0.5D);
+        double allowed = range + 1.0D;
+        return x * x + y * y + z * z <= allowed * allowed;
+    }
+
     private boolean isWearingGoggles(EntityPlayer player) {
         return !getWornGoggles(player).isEmpty();
     }
@@ -270,15 +409,16 @@ public class ClientEventHandler {
         return !head.isEmpty() && head.getItem() == MMCEObserver.OBSERVER_GOGGLES ? head : ItemStack.EMPTY;
     }
 
-    private boolean trySendRangeCycle(PlayerInteractEvent event) {
+    private boolean tryOpenSettingsGui(PlayerInteractEvent event) {
         if (!event.getWorld().isRemote || event.getHand() != EnumHand.MAIN_HAND) {
             return false;
         }
         EntityPlayer player = event.getEntityPlayer();
-        if (player == null || !player.isSneaking() || !event.getItemStack().isEmpty() || !isWearingGoggles(player)) {
+        ItemStack stack = event.getItemStack();
+        if (player == null || !player.isSneaking() || stack.isEmpty() || stack.getItem() != MMCEObserver.OBSERVER_GOGGLES) {
             return false;
         }
-        NetworkHandler.CHANNEL.sendToServer(new CycleRangeMessage());
+        MMCEObserver.proxy.openGogglesSettings(player);
         return true;
     }
 
@@ -362,6 +502,191 @@ public class ClientEventHandler {
         GlStateManager.popMatrix();
     }
 
+    private void renderControllerPanel(Minecraft mc, RenderManager renderManager, EntityPlayer player, ControllerPanelData data,
+                                       double cameraX, double cameraY, double cameraZ, float partialTicks) {
+        List<PanelLine> lines = buildControllerPanelLines(mc, data);
+        if (lines.isEmpty()) {
+            return;
+        }
+
+        List<PanelLine> wrapped = new ArrayList<>();
+        int maxWidth = 0;
+        for (PanelLine line : lines) {
+            if (line.progressBar) {
+                wrapped.add(line);
+                maxWidth = Math.max(maxWidth, PANEL_PROGRESS_WIDTH);
+                continue;
+            }
+            List<String> wrappedText = mc.fontRenderer.listFormattedStringToWidth(line.text, PANEL_MAX_TEXT_WIDTH);
+            if (wrappedText.isEmpty()) {
+                wrappedText.add("");
+            }
+            for (String text : wrappedText) {
+                wrapped.add(new PanelLine(text, line.color));
+                maxWidth = Math.max(maxWidth, mc.fontRenderer.getStringWidth(text));
+            }
+        }
+
+        int contentHeight = 0;
+        for (PanelLine line : wrapped) {
+            contentHeight += line.getHeight(mc);
+        }
+        int width = Math.max(maxWidth, PANEL_PROGRESS_WIDTH) + PANEL_PADDING * 2;
+        int height = contentHeight + PANEL_PADDING * 2;
+        double centerX = data.pos.getX() + 0.5D;
+        double centerZ = data.pos.getZ() + 0.5D;
+        double playerX = player.prevPosX + (player.posX - player.prevPosX) * partialTicks;
+        double playerZ = player.prevPosZ + (player.posZ - player.prevPosZ) * partialTicks;
+        double towardPlayerX = playerX - centerX;
+        double towardPlayerZ = playerZ - centerZ;
+        double horizontalDistance = Math.sqrt(towardPlayerX * towardPlayerX + towardPlayerZ * towardPlayerZ);
+        if (horizontalDistance > 1.0E-4D) {
+            centerX += towardPlayerX / horizontalDistance;
+            centerZ += towardPlayerZ / horizontalDistance;
+        }
+
+        float x = (float) (centerX - cameraX);
+        float y = (float) (data.pos.getY() + PANEL_Y_OFFSET - cameraY);
+        float z = (float) (centerZ - cameraZ);
+
+        GlStateManager.pushMatrix();
+        GlStateManager.depthMask(false);
+        try {
+            GlStateManager.translate(x, y, z);
+            GlStateManager.rotate(-renderManager.playerViewY, 0.0F, 1.0F, 0.0F);
+            GlStateManager.rotate(renderManager.playerViewX, 1.0F, 0.0F, 0.0F);
+            GlStateManager.scale(-PANEL_SCALE, -PANEL_SCALE, PANEL_SCALE);
+
+            int left = -width / 2;
+            int top = -height / 2;
+            Gui.drawRect(left, top, left + width, top + height, 0xAA101820);
+            Gui.drawRect(left, top, left + width, top + 2, 0xCC55D6FF);
+
+            int rowTop = -contentHeight / 2;
+            for (PanelLine line : wrapped) {
+                if (line.progressBar) {
+                    drawProgressBar(mc, line, rowTop);
+                } else {
+                    mc.fontRenderer.drawString(line.text, -mc.fontRenderer.getStringWidth(line.text) / 2.0F, rowTop, line.color, true);
+                }
+                rowTop += line.getHeight(mc);
+            }
+        } finally {
+            GlStateManager.depthMask(true);
+            GlStateManager.popMatrix();
+        }
+    }
+
+    private void drawProgressBar(Minecraft mc, PanelLine line, int rowTop) {
+        int left = -PANEL_PROGRESS_WIDTH / 2;
+        int top = rowTop + 1;
+        int right = left + PANEL_PROGRESS_WIDTH;
+        int bottom = top + PANEL_PROGRESS_HEIGHT;
+        int filled = Math.max(0, Math.min(PANEL_PROGRESS_WIDTH, PANEL_PROGRESS_WIDTH * line.progress / 100));
+
+        Gui.drawRect(left - 1, top - 1, right + 1, bottom + 1, 0xFF222222);
+        Gui.drawRect(left, top, right, bottom, 0xAA243447);
+        Gui.drawRect(left, top, left + filled, bottom, 0xCC99FFBF);
+
+        int textX = -mc.fontRenderer.getStringWidth(line.text) / 2;
+        mc.fontRenderer.drawString(line.text, textX, top - 1, line.color, true);
+    }
+
+    private List<PanelLine> buildControllerPanelLines(Minecraft mc, ControllerPanelData data) {
+        List<PanelLine> lines = new ArrayList<>();
+        String none = I18n.format("panel.mmceobserver.controller.none");
+        lines.add(new PanelLine(I18n.format("panel.mmceobserver.controller.title", resolveMachineName(data)), 0x55D6FF));
+
+        if (data.threads.isEmpty()) {
+            lines.add(new PanelLine(I18n.format("panel.mmceobserver.controller.thread", I18n.format("gui.factory.thread", 0), localizeOrRaw(data.statusKey, none)), 0xFCA5A5));
+        } else {
+            for (ControllerPanelDataMessage.ThreadData thread : data.threads) {
+                String threadName = resolveThreadName(thread);
+                if (thread.getParallelism() > 1) {
+                    threadName = threadName + " (" + I18n.format("gui.controller.parallelism", thread.getParallelism()) + ")";
+                }
+                lines.add(new PanelLine(
+                    I18n.format("panel.mmceobserver.controller.thread", threadName, localizeOrRaw(thread.getStatusKey(), none)),
+                    thread.isCrafting() ? 0x86EFAC : 0xFCA5A5
+                ));
+                if (thread.getTotalTick() > 0) {
+                    int percent = Math.min(100, Math.max(0, thread.getTick() * 100 / thread.getTotalTick()));
+                    lines.add(PanelLine.progress(I18n.format("panel.mmceobserver.controller.thread_progress", percent + "%"), percent));
+                }
+            }
+        }
+
+        String searchMs = String.format(Locale.ROOT, "%.2f", data.searchUsedTime / 1000.0F);
+        lines.add(new PanelLine(I18n.format("panel.mmceobserver.controller.latency", data.usedTime, searchMs), 0xDDD6FE));
+        return lines;
+    }
+
+    private String resolveMachineName(ControllerPanelData data) {
+        String translationKey = getMachineTranslationKey(data.machineRegistryName);
+        if (!translationKey.isEmpty() && I18n.hasKey(translationKey)) {
+            return I18n.format(translationKey);
+        }
+        if (!data.machineFallbackName.isEmpty() && !looksLikeMachineId(data.machineFallbackName)) {
+            return data.machineFallbackName;
+        }
+        return I18n.format("panel.mmceobserver.controller.unknown");
+    }
+
+    private String getMachineTranslationKey(String registryName) {
+        int separator = registryName.indexOf(':');
+        if (separator <= 0 || separator >= registryName.length() - 1) {
+            return "";
+        }
+        return "tile." + registryName.substring(0, separator) + "." + registryName.substring(separator + 1) + ".name";
+    }
+
+    private boolean looksLikeMachineId(String text) {
+        return text.indexOf(':') >= 0 || text.startsWith("tile.") || text.startsWith("modularmachinery.");
+    }
+
+    private String localizeOrRaw(String key, String fallback) {
+        if (key == null || key.isEmpty()) {
+            return fallback;
+        }
+        return I18n.hasKey(key) ? I18n.format(key) : key;
+    }
+
+    private String resolveThreadName(ControllerPanelDataMessage.ThreadData thread) {
+        if (thread.isCoreThread() && !thread.getThreadName().isEmpty()) {
+            return I18n.hasKey(thread.getThreadName()) ? I18n.format(thread.getThreadName()) : thread.getThreadName();
+        }
+        return I18n.format("gui.factory.thread", thread.getIndex());
+    }
+
+    private static class PanelLine {
+        private final String text;
+        private final int color;
+        private final boolean progressBar;
+        private final int progress;
+
+        private PanelLine(String text, int color) {
+            this.text = text;
+            this.color = color;
+            this.progressBar = false;
+            this.progress = 0;
+        }
+
+        private PanelLine(String text, int color, boolean progressBar, int progress) {
+            this.text = text;
+            this.color = color;
+            this.progressBar = progressBar;
+            this.progress = progress;
+        }
+
+        private static PanelLine progress(String text, int progress) {
+            return new PanelLine(text, 0xFFFFFF, true, Math.max(0, Math.min(100, progress)));
+        }
+
+        private int getHeight(Minecraft mc) {
+            return progressBar ? PANEL_PROGRESS_HEIGHT + 4 : PANEL_LINE_SPACING;
+        }
+    }
+
     private static class ObservedLabel {
         private final BlockPos pos;
         private final StyleEntry style;
@@ -371,6 +696,53 @@ public class ClientEventHandler {
             this.pos = pos;
             this.style = style;
             this.distanceSq = distanceSq;
+        }
+    }
+
+    private static class ControllerPanelTarget {
+        private final BlockPos pos;
+        private final double distanceSq;
+
+        private ControllerPanelTarget(BlockPos pos, double distanceSq) {
+            this.pos = pos;
+            this.distanceSq = distanceSq;
+        }
+    }
+
+    private static class ControllerPanelData {
+        private final BlockPos pos;
+        private final boolean factory;
+        private final boolean structureFormed;
+        private final String machineRegistryName;
+        private final String machineFallbackName;
+        private final String statusKey;
+        private final int parallelism;
+        private final int maxParallelism;
+        private final int runningThreads;
+        private final int maxThreads;
+        private final int usedTime;
+        private final int searchUsedTime;
+        private final String workMode;
+        private final long executeGroupId;
+        private final List<ControllerPanelDataMessage.ThreadData> threads;
+        private int age;
+
+        private ControllerPanelData(ControllerPanelDataMessage message) {
+            this.pos = message.getPos();
+            this.factory = message.isFactory();
+            this.structureFormed = message.isStructureFormed();
+            this.machineRegistryName = message.getMachineRegistryName();
+            this.machineFallbackName = message.getMachineFallbackName();
+            this.statusKey = message.getStatusKey();
+            this.parallelism = message.getParallelism();
+            this.maxParallelism = message.getMaxParallelism();
+            this.runningThreads = message.getRunningThreads();
+            this.maxThreads = message.getMaxThreads();
+            this.usedTime = message.getUsedTime();
+            this.searchUsedTime = message.getSearchUsedTime();
+            this.workMode = message.getWorkMode();
+            this.executeGroupId = message.getExecuteGroupId();
+            this.threads = new ArrayList<>(message.getThreads());
         }
     }
 }

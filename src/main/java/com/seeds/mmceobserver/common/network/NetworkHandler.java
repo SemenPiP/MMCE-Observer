@@ -14,5 +14,9 @@ public final class NetworkHandler {
     public static void register() {
         CHANNEL.registerMessage(CycleRangeMessage.Handler.class, CycleRangeMessage.class, 0, Side.SERVER);
         CHANNEL.registerMessage(ToggleTierMessage.Handler.class, ToggleTierMessage.class, 1, Side.SERVER);
+        CHANNEL.registerMessage(ToggleControllerPanelMessage.Handler.class, ToggleControllerPanelMessage.class, 2, Side.SERVER);
+        CHANNEL.registerMessage(ControllerPanelRequestMessage.Handler.class, ControllerPanelRequestMessage.class, 3, Side.SERVER);
+        CHANNEL.registerMessage(ControllerPanelDataMessage.Handler.class, ControllerPanelDataMessage.class, 4, Side.CLIENT);
+        CHANNEL.registerMessage(GogglesSettingsMessage.Handler.class, GogglesSettingsMessage.class, 5, Side.SERVER);
     }
 }
