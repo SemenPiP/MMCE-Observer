@@ -1,20 +1,25 @@
-.gradle/
-build/
-run/
-out/
-*.class
+# ===== Gradle 构建产物 =====
+/build/
+/run/
+/.gradle/
+/bin/
+/out/
 
-# Local IDE files
-.idea/
+# ===== 第三方依赖 / 本地 jar 与压缩包 =====
+/libs/
+*.zip
+
+# ===== IDE 配置 =====
+/.idea/
 *.iml
-.classpath
-.project
-.settings/
+/.project
+/.classpath
+/.settings/
+/.vscode/
+/eclipse/
 
-# Local dependency jars and generated artifacts
-libs/
+# ===== 运行时 / 临时文件 =====
+__pycache__/
 *.log
-
-# OS files
+.DS_Store
 Thumbs.db
-desktop.ini

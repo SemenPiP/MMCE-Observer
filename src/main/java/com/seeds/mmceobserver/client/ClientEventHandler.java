@@ -114,16 +114,16 @@ public class ClientEventHandler {
 
         updateControllerPanelRequest(mc, player, goggles);
 
+        if (!wearingGoggles || !ItemObserverGoggles.shouldShowFunctionalHatches(goggles)) {
+            visibleLabels.clear();
+            return;
+        }
+
         scanTicker--;
         if (scanTicker > 0) {
             return;
         }
         scanTicker = SCAN_INTERVAL_TICKS;
-
-        if (!wearingGoggles) {
-            visibleLabels.clear();
-            return;
-        }
 
         scanLabels(player);
     }
@@ -214,11 +214,11 @@ public class ClientEventHandler {
                 GlStateManager.depthMask(false);
             }
 
-            if (!visibleLabels.isEmpty()) {
+            if (ItemObserverGoggles.shouldShowFunctionalHatches(goggles) && !visibleLabels.isEmpty()) {
                 renderOutlines(cameraX, cameraY, cameraZ);
             }
 
-            if (ItemObserverGoggles.shouldRenderText(goggles)) {
+            if (ItemObserverGoggles.shouldShowFunctionalHatches(goggles) && ItemObserverGoggles.shouldRenderText(goggles)) {
                 boolean showTier = ItemObserverGoggles.shouldShowTier(goggles);
                 for (ObservedLabel label : visibleLabels) {
                     renderLabel(mc, renderManager, label, cameraX, cameraY, cameraZ, showTier);

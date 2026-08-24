@@ -12,13 +12,15 @@ import net.minecraft.item.ItemStack;
 import java.io.IOException;
 
 public class GuiObserverGogglesSettings extends GuiScreen {
-    private static final int BUTTON_RANGE = 0;
-    private static final int BUTTON_TEXT_MODE = 1;
-    private static final int BUTTON_CONTROLLER_PANEL = 2;
-    private static final int BUTTON_CONTROLLER_RANGE = 3;
-    private static final int BUTTON_CONTROLLER_LIMIT = 4;
-    private static final int BUTTON_DONE = 5;
+    private static final int BUTTON_HATCH_OBSERVER = 0;
+    private static final int BUTTON_RANGE = 1;
+    private static final int BUTTON_TEXT_MODE = 2;
+    private static final int BUTTON_CONTROLLER_PANEL = 3;
+    private static final int BUTTON_CONTROLLER_RANGE = 4;
+    private static final int BUTTON_CONTROLLER_LIMIT = 5;
+    private static final int BUTTON_DONE = 6;
 
+    private boolean functionalHatchObserver;
     private int range;
     private int textMode;
     private boolean controllerPanel;
@@ -33,6 +35,7 @@ public class GuiObserverGogglesSettings extends GuiScreen {
             return;
         }
 
+        functionalHatchObserver = ItemObserverGoggles.shouldShowFunctionalHatches(goggles);
         range = ItemObserverGoggles.getRange(goggles);
         textMode = ItemObserverGoggles.getTextMode(goggles);
         controllerPanel = ItemObserverGoggles.shouldShowControllerPanel(goggles);
@@ -41,13 +44,14 @@ public class GuiObserverGogglesSettings extends GuiScreen {
 
         buttonList.clear();
         int centerX = width / 2;
-        int top = height / 2 - 74;
-        buttonList.add(new GuiButton(BUTTON_RANGE, centerX - 100, top, 200, 20, ""));
-        buttonList.add(new GuiButton(BUTTON_TEXT_MODE, centerX - 100, top + 24, 200, 20, ""));
-        buttonList.add(new GuiButton(BUTTON_CONTROLLER_PANEL, centerX - 100, top + 48, 200, 20, ""));
-        buttonList.add(new GuiButton(BUTTON_CONTROLLER_RANGE, centerX - 100, top + 72, 200, 20, ""));
-        buttonList.add(new GuiButton(BUTTON_CONTROLLER_LIMIT, centerX - 100, top + 96, 200, 20, ""));
-        buttonList.add(new GuiButton(BUTTON_DONE, centerX - 60, top + 132, 120, 20, I18n.format("gui.mmceobserver.settings.done")));
+        int top = height / 2 - 86;
+        buttonList.add(new GuiButton(BUTTON_HATCH_OBSERVER, centerX - 100, top, 200, 20, ""));
+        buttonList.add(new GuiButton(BUTTON_RANGE, centerX - 100, top + 24, 200, 20, ""));
+        buttonList.add(new GuiButton(BUTTON_TEXT_MODE, centerX - 100, top + 48, 200, 20, ""));
+        buttonList.add(new GuiButton(BUTTON_CONTROLLER_PANEL, centerX - 100, top + 72, 200, 20, ""));
+        buttonList.add(new GuiButton(BUTTON_CONTROLLER_RANGE, centerX - 100, top + 96, 200, 20, ""));
+        buttonList.add(new GuiButton(BUTTON_CONTROLLER_LIMIT, centerX - 100, top + 120, 200, 20, ""));
+        buttonList.add(new GuiButton(BUTTON_DONE, centerX - 60, top + 156, 120, 20, I18n.format("gui.mmceobserver.settings.done")));
         updateButtonLabels();
     }
 
@@ -64,7 +68,9 @@ public class GuiObserverGogglesSettings extends GuiScreen {
             mc.displayGuiScreen(null);
             return;
         }
-        if (button.id == BUTTON_RANGE) {
+        if (button.id == BUTTON_HATCH_OBSERVER) {
+            functionalHatchObserver = !functionalHatchObserver;
+        } else if (button.id == BUTTON_RANGE) {
             range = nextValue(ItemObserverGoggles.getAllowedRanges(), range);
         } else if (button.id == BUTTON_TEXT_MODE) {
             textMode = nextTextMode(textMode);
@@ -76,13 +82,13 @@ public class GuiObserverGogglesSettings extends GuiScreen {
             controllerPanelLimit = nextValue(ItemObserverGoggles.getAllowedControllerPanelLimits(), controllerPanelLimit);
         }
         updateButtonLabels();
-        NetworkHandler.CHANNEL.sendToServer(new GogglesSettingsMessage(range, textMode, controllerPanel, controllerPanelRange, controllerPanelLimit));
+        NetworkHandler.CHANNEL.sendToServer(new GogglesSettingsMessage(functionalHatchObserver, range, textMode, controllerPanel, controllerPanelRange, controllerPanelLimit));
     }
 
     @Override
     public void drawScreen(int mouseX, int mouseY, float partialTicks) {
         drawDefaultBackground();
-        drawCenteredString(fontRenderer, I18n.format("gui.mmceobserver.settings.title"), width / 2, height / 2 - 98, 0x55D6FF);
+        drawCenteredString(fontRenderer, I18n.format("gui.mmceobserver.settings.title"), width / 2, height / 2 - 110, 0x55D6FF);
         super.drawScreen(mouseX, mouseY, partialTicks);
     }
 
@@ -93,7 +99,9 @@ public class GuiObserverGogglesSettings extends GuiScreen {
 
     private void updateButtonLabels() {
         for (GuiButton button : buttonList) {
-            if (button.id == BUTTON_RANGE) {
+            if (button.id == BUTTON_HATCH_OBSERVER) {
+                button.displayString = I18n.format("gui.mmceobserver.settings.hatch_observer", I18n.format(functionalHatchObserver ? "gui.mmceobserver.settings.on" : "gui.mmceobserver.settings.off"));
+            } else if (button.id == BUTTON_RANGE) {
                 button.displayString = I18n.format("gui.mmceobserver.settings.range", range);
             } else if (button.id == BUTTON_TEXT_MODE) {
                 button.displayString = I18n.format("gui.mmceobserver.settings.text_mode", I18n.format(ItemObserverGoggles.getTextModeTranslationKey(textMode)));

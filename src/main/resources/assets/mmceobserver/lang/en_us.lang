@@ -25,6 +25,7 @@ panel.mmceobserver.controller.latency=Latency: %s us / %s ms
 panel.mmceobserver.controller.none=None
 panel.mmceobserver.controller.unknown=Unknown
 gui.mmceobserver.settings.title=MMCE Observer Goggles Settings
+gui.mmceobserver.settings.hatch_observer=Functional hatches: %s
 gui.mmceobserver.settings.range=Functional hatch range: %s blocks
 gui.mmceobserver.settings.text_mode=Text mode: %s
 gui.mmceobserver.settings.controller_panel=Controller panel: %s

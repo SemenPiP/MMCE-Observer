@@ -24,6 +24,7 @@ import java.util.List;
 
 public class ItemObserverGoggles extends Item {
     private static final String RANGE_TAG = "Range";
+    private static final String FUNCTIONAL_HATCH_OBSERVER_TAG = "FunctionalHatchObserver";
     private static final String SHOW_TIER_TAG = "ShowTier";
     private static final String TEXT_MODE_TAG = "TextMode";
     private static final String CONTROLLER_PANEL_TAG = "ControllerPanel";
@@ -89,6 +90,14 @@ public class ItemObserverGoggles extends Item {
 
     public static int[] getAllowedRanges() {
         return RANGES.clone();
+    }
+
+    public static boolean shouldShowFunctionalHatches(ItemStack stack) {
+        if (stack.isEmpty() || stack.getItem() != MMCEObserver.OBSERVER_GOGGLES || !stack.hasTagCompound()) {
+            return true;
+        }
+        NBTTagCompound tag = stack.getTagCompound();
+        return !tag.hasKey(FUNCTIONAL_HATCH_OBSERVER_TAG) || tag.getBoolean(FUNCTIONAL_HATCH_OBSERVER_TAG);
     }
 
     public static int cycleRange(ItemStack stack) {
@@ -203,10 +212,11 @@ public class ItemObserverGoggles extends Item {
         return true;
     }
 
-    public static boolean applySettings(ItemStack stack, int range, int textMode, boolean controllerPanel, int controllerPanelRange, int controllerPanelLimit) {
+    public static boolean applySettings(ItemStack stack, boolean functionalHatchObserver, int range, int textMode, boolean controllerPanel, int controllerPanelRange, int controllerPanelLimit) {
         if (stack.isEmpty() || stack.getItem() != MMCEObserver.OBSERVER_GOGGLES) {
             return false;
         }
+        setFunctionalHatchObserver(stack, functionalHatchObserver);
         setRange(stack, range);
         setTextMode(stack, textMode);
         setControllerPanel(stack, controllerPanel);
@@ -222,6 +232,15 @@ public class ItemObserverGoggles extends Item {
             stack.setTagCompound(tag);
         }
         tag.setInteger(RANGE_TAG, normalizeRange(range));
+    }
+
+    private static void setFunctionalHatchObserver(ItemStack stack, boolean enabled) {
+        NBTTagCompound tag = stack.getTagCompound();
+        if (tag == null) {
+            tag = new NBTTagCompound();
+            stack.setTagCompound(tag);
+        }
+        tag.setBoolean(FUNCTIONAL_HATCH_OBSERVER_TAG, enabled);
     }
 
     private static int nextRange(int current) {

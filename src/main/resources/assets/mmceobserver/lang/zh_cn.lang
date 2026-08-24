@@ -25,6 +25,7 @@ panel.mmceobserver.controller.latency=延时: %s us / %s ms
 panel.mmceobserver.controller.none=无
 panel.mmceobserver.controller.unknown=未知
 gui.mmceobserver.settings.title=MMCE观察眼镜设置
+gui.mmceobserver.settings.hatch_observer=功能仓观察：%s
 gui.mmceobserver.settings.range=功能仓观察范围：%s格
 gui.mmceobserver.settings.text_mode=文字模式：%s
 gui.mmceobserver.settings.controller_panel=控制器面板：%s
